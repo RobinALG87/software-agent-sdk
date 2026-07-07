@@ -157,6 +157,7 @@ class OpenHandsCloudWorkspace(RemoteWorkspace):
     _session_api_key: str | None = PrivateAttr(default=None)
     _exposed_urls: list[dict[str, Any]] | None = PrivateAttr(default=None)
     _automation_callback_url: str | None = PrivateAttr(default=None)
+    _automation_callback_api_key: str | None = PrivateAttr(default=None)
     _automation_run_id: str | None = PrivateAttr(default=None)
     _conversation_id: str | None = PrivateAttr(default=None)
 
@@ -273,6 +274,9 @@ class OpenHandsCloudWorkspace(RemoteWorkspace):
 
         # Automation callback settings from env vars
         self._automation_callback_url = os.environ.get("AUTOMATION_CALLBACK_URL")
+        self._automation_callback_api_key = os.environ.get(
+            "AUTOMATION_CALLBACK_API_KEY"
+        )
         self._automation_run_id = os.environ.get("AUTOMATION_RUN_ID")
 
         if not self._sandbox_id:
@@ -845,15 +849,16 @@ class OpenHandsCloudWorkspace(RemoteWorkspace):
         try:
             callback_url = self._automation_callback_url
         except AttributeError:
-            return
+            callback_url = os.environ.get("AUTOMATION_CALLBACK_URL")
 
         if not callback_url:
             return
 
         status = "COMPLETED" if exc_type is None else "FAILED"
         payload: dict[str, Any] = {"status": status}
-        if self._automation_run_id:
-            payload["run_id"] = self._automation_run_id
+        run_id = os.environ.get("AUTOMATION_RUN_ID") or self._automation_run_id
+        if run_id:
+            payload["run_id"] = run_id
         if exc_val is not None:
             payload["error"] = str(exc_val)
 
@@ -861,8 +866,15 @@ class OpenHandsCloudWorkspace(RemoteWorkspace):
         if self._conversation_id is not None:
             payload["conversation_id"] = self._conversation_id
 
+        callback_api_key = os.environ.get("AUTOMATION_CALLBACK_API_KEY")
+        if not callback_api_key:
+            callback_api_key = self._automation_callback_api_key
+
+        headers: dict[str, str] = {}
+        if callback_api_key:
+            headers["Authorization"] = f"Bearer {callback_api_key}"
+
         try:
-            headers = {"Authorization": f"Bearer {self.cloud_api_key}"}
             with httpx.Client(timeout=10.0) as cb_client:
                 resp = cb_client.post(callback_url, json=payload, headers=headers)
                 logger.info(f"Completion callback sent ({status}): {resp.status_code}")

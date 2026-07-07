@@ -555,6 +555,75 @@ def test_callback_on_exception_exit(monkeypatch):
         assert "script crashed" in payload["error"]
 
 
+def test_callback_uses_automation_api_key(monkeypatch):
+    """Callback uses AUTOMATION_CALLBACK_API_KEY for Authorization."""
+    monkeypatch.setenv("AUTOMATION_CALLBACK_URL", "https://svc.test/complete")
+    monkeypatch.setenv("AUTOMATION_CALLBACK_API_KEY", "callback-secret")
+    monkeypatch.setenv("AUTOMATION_RUN_ID", "run-42")
+    ws = _make_local_workspace()
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("httpx.Client") as MockClient:
+        mock_client = MagicMock()
+        mock_client.post.return_value = mock_resp
+        mock_client.__enter__ = MagicMock(return_value=mock_client)
+        mock_client.__exit__ = MagicMock(return_value=False)
+        MockClient.return_value = mock_client
+
+        ws.__exit__(None, None, None)
+
+        payload_headers = mock_client.post.call_args.kwargs["headers"]
+        assert payload_headers["Authorization"] == "Bearer callback-secret"
+
+
+def test_callback_prefers_env_run_id_over_private_attr(monkeypatch):
+    """ENV AUTOMATION_RUN_ID should take precedence over _automation_run_id."""
+    monkeypatch.setenv("AUTOMATION_CALLBACK_URL", "https://svc.test/complete")
+    monkeypatch.setenv("AUTOMATION_RUN_ID", "env-run-id")
+    ws = _make_local_workspace()
+    ws._automation_run_id = "private-run-id"
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("httpx.Client") as MockClient:
+        mock_client = MagicMock()
+        mock_client.post.return_value = mock_resp
+        mock_client.__enter__ = MagicMock(return_value=mock_client)
+        mock_client.__exit__ = MagicMock(return_value=False)
+        MockClient.return_value = mock_client
+
+        ws.__exit__(None, None, None)
+
+        payload = mock_client.post.call_args.kwargs["json"]
+        assert payload["run_id"] == "env-run-id"
+
+
+def test_callback_uses_private_run_id_when_env_not_set(monkeypatch):
+    """Private run id is used when AUTOMATION_RUN_ID env var is absent."""
+    monkeypatch.setenv("AUTOMATION_CALLBACK_URL", "https://svc.test/complete")
+    monkeypatch.delenv("AUTOMATION_RUN_ID", raising=False)
+    ws = _make_local_workspace()
+    ws._automation_run_id = "private-run-id"
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("httpx.Client") as MockClient:
+        mock_client = MagicMock()
+        mock_client.post.return_value = mock_resp
+        mock_client.__enter__ = MagicMock(return_value=mock_client)
+        mock_client.__exit__ = MagicMock(return_value=False)
+        MockClient.return_value = mock_client
+
+        ws.__exit__(None, None, None)
+
+        payload = mock_client.post.call_args.kwargs["json"]
+        assert payload["run_id"] == "private-run-id"
+
+
 def test_no_callback_when_url_not_set():
     """No HTTP call when AUTOMATION_CALLBACK_URL env var is not set."""
     ws = _make_local_workspace()
