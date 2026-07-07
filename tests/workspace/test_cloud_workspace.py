@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 import httpx
 
 
@@ -142,6 +143,34 @@ def test_get_agent_server_url_returns_none_when_empty():
         # Clean up
         workspace._sandbox_id = None
         workspace.cleanup()
+
+
+def test_wait_until_sandbox_ready_raises_when_agent_server_missing():
+    """Running sandboxes must expose AGENT_SERVER before continuing."""
+    from openhands.workspace import OpenHandsCloudWorkspace
+
+    with patch.object(OpenHandsCloudWorkspace, "_start_sandbox"):
+        workspace = OpenHandsCloudWorkspace(
+            cloud_api_url="https://cloud.example.com",
+            cloud_api_key="test-api-key",
+        )
+
+    workspace._sandbox_id = "sandbox-123"
+
+    response = MagicMock()
+    response.json.return_value = [
+        {
+            "status": "RUNNING",
+            "session_api_key": "session-key",
+            "exposed_urls": [
+                {"name": "OTHER_SERVICE", "url": "https://other.example.com"},
+            ],
+        }
+    ]
+
+    with patch.object(workspace, "_send_api_request", return_value=response):
+        with pytest.raises(RuntimeError, match="Agent server URL not found in sandbox"):
+            workspace._wait_until_sandbox_ready.__wrapped__(workspace)
 
 
 def test_cleanup_deletes_sandbox():

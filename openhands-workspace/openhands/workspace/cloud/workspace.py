@@ -395,8 +395,11 @@ class OpenHandsCloudWorkspace(RemoteWorkspace):
 
             # Verify agent server is accessible
             agent_server_url = self._get_agent_server_url()
-            if agent_server_url:
-                self._check_agent_server_health(agent_server_url)
+            if not agent_server_url:
+                raise RuntimeError(
+                    f"Agent server URL not found in sandbox {self._sandbox_id}"
+                )
+            self._check_agent_server_health(agent_server_url)
             return
 
         elif status == "STARTING":
