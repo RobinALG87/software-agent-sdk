@@ -340,13 +340,7 @@ def _truncate_structured(value: list | dict) -> str:
 
 
 def validate_workflow_script(script: str) -> None:
-    """Perform best-effort validation for generated workflow scripts.
-
-    Note: The private-attribute guard checks the literal name ``wf``, so aliasing
-    (e.g. ``x = wf; x._attr``) can bypass the check. The attributes accessible
-    through ``WorkflowContext`` do not expose dangerous capabilities, so this is
-    a documentation gap rather than a security gap.
-    """
+    """Perform best-effort validation for generated workflow scripts."""
     if len(script) > _MAX_SCRIPT_CHARS:
         raise WorkflowScriptError(
             f"Workflow script is too large: {len(script)} > {_MAX_SCRIPT_CHARS}"
@@ -378,6 +372,8 @@ def validate_workflow_script(script: str) -> None:
     ):
         raise WorkflowScriptError("Workflow entry point must be `async def main(wf):`")
 
+    workflow_aliases = _workflow_aliases(tree)
+
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             raise WorkflowScriptError("Workflow scripts may not import modules")
@@ -389,7 +385,7 @@ def validate_workflow_script(script: str) -> None:
             )
         if (
             isinstance(node, ast.Attribute)
-            and _attribute_root_name(node) == "wf"
+            and _attribute_root_name(node) in workflow_aliases
             and (node.attr.startswith("_") or node.attr == "close")
         ):
             raise WorkflowScriptError(
@@ -407,6 +403,27 @@ def validate_workflow_script(script: str) -> None:
             and node.func.id in _UNSAFE_CALLS
         ):
             raise WorkflowScriptError(f"Workflow scripts may not call `{node.func.id}`")
+
+
+def _workflow_aliases(tree: ast.AST) -> set[str]:
+    aliases = {"wf"}
+    assignments = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
+    changed = True
+    while changed:
+        changed = False
+        for assignment in assignments:
+            if not isinstance(assignment.value, ast.Name):
+                continue
+
+            if assignment.value.id not in aliases:
+                continue
+
+            for target in assignment.targets:
+                if isinstance(target, ast.Name) and target.id not in aliases:
+                    aliases.add(target.id)
+                    changed = True
+
+    return aliases
 
 
 def _attribute_root_name(node: ast.Attribute) -> str | None:
