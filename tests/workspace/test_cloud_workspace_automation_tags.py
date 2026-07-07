@@ -470,3 +470,36 @@ class TestPluginsTagInConversation:
             assert effective_tags["automationid"] == "auto-123"
             assert effective_tags["plugins"] == "https://github.com/OpenHands/skill"
             assert effective_tags["custom"] == "value"
+
+    def test_plugins_tag_deduplicates_urls(self):
+        """Duplicate plugin URLs should be de-duplicated in the tags."""
+        from unittest.mock import MagicMock
+
+        from openhands.sdk.conversation.conversation import Conversation
+        from openhands.sdk.plugin import PluginSource
+        from openhands.sdk.workspace import RemoteWorkspace
+
+        mock_workspace = MagicMock(spec=RemoteWorkspace)
+        mock_workspace.default_conversation_tags = {}
+
+        plugins = [
+            PluginSource(source="github:OpenHands/skill"),
+            PluginSource(source="github:OpenHands/skill"),
+            PluginSource(source="https://github.com/OpenHands/skill"),
+        ]
+
+        with patch(
+            "openhands.sdk.conversation.impl.remote_conversation.RemoteConversation"
+        ) as mock_convo_class:
+            mock_convo_class.return_value = MagicMock()
+
+            Conversation(
+                agent=MagicMock(),
+                workspace=mock_workspace,
+                plugins=plugins,
+            )
+
+            call_kwargs = mock_convo_class.call_args.kwargs
+            effective_tags = call_kwargs["tags"]
+
+            assert effective_tags["plugins"] == "https://github.com/OpenHands/skill"

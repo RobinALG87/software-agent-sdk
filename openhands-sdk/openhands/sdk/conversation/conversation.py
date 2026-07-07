@@ -182,8 +182,11 @@ class Conversation:
                     if (url := p.source_url)
                 ]
                 if plugin_urls:
-                    effective_tags["plugins"] = ",".join(plugin_urls)
-                    logger.debug(f"Added plugins tag with {len(plugin_urls)} plugin(s)")
+                    deduped_plugin_urls = list(dict.fromkeys(plugin_urls))
+                    effective_tags["plugins"] = ",".join(deduped_plugin_urls)
+                    logger.debug(
+                        f"Added plugins tag with {len(deduped_plugin_urls)} plugin(s)"
+                    )
 
             # 3. User-provided tags override everything
             if tags:
