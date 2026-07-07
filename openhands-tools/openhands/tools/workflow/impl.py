@@ -378,6 +378,8 @@ def validate_workflow_script(script: str) -> None:
     ):
         raise WorkflowScriptError("Workflow entry point must be `async def main(wf):`")
 
+    workflow_aliases = _workflow_aliases(tree)
+
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             raise WorkflowScriptError("Workflow scripts may not import modules")
@@ -389,7 +391,7 @@ def validate_workflow_script(script: str) -> None:
             )
         if (
             isinstance(node, ast.Attribute)
-            and _attribute_root_name(node) == "wf"
+            and _attribute_root_name(node) in workflow_aliases
             and (node.attr.startswith("_") or node.attr == "close")
         ):
             raise WorkflowScriptError(
@@ -407,6 +409,41 @@ def validate_workflow_script(script: str) -> None:
             and node.func.id in _UNSAFE_CALLS
         ):
             raise WorkflowScriptError(f"Workflow scripts may not call `{node.func.id}`")
+
+
+def _workflow_aliases(tree: ast.AST) -> set[str]:
+    aliases = {"wf"}
+    assignments = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
+    annotated_assignments = [
+        node for node in ast.walk(tree) if isinstance(node, ast.AnnAssign)
+    ]
+    changed = True
+    while changed:
+        changed = False
+        for assignment in assignments:
+            if (
+                not isinstance(assignment.value, ast.Name)
+                or assignment.value.id not in aliases
+            ):
+                continue
+
+            for target in assignment.targets:
+                if isinstance(target, ast.Name) and target.id not in aliases:
+                    aliases.add(target.id)
+                    changed = True
+
+        for assignment in annotated_assignments:
+            if not isinstance(assignment.value, ast.Name):
+                continue
+            if not assignment.simple or assignment.value.id not in aliases:
+                continue
+
+            target = assignment.target
+            if isinstance(target, ast.Name) and target.id not in aliases:
+                aliases.add(target.id)
+                changed = True
+
+    return aliases
 
 
 def _attribute_root_name(node: ast.Attribute) -> str | None:

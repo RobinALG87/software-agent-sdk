@@ -262,6 +262,17 @@ async def main(wf):
         validate_workflow_script(script)
 
 
+def test_validate_workflow_script_rejects_annotated_alias_private_access() -> None:
+    script = """
+async def main(wf):
+    alias: object = wf
+    return alias._parent_conversation
+"""
+
+    with pytest.raises(WorkflowScriptError, match="private wf attributes"):
+        validate_workflow_script(script)
+
+
 def test_validate_workflow_script_rejects_wf_close() -> None:
     script = """
 async def main(wf):
