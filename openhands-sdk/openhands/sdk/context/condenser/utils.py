@@ -55,6 +55,7 @@ def get_shortest_prefix_above_token_count(
     llm: LLM,
     token_count: int,
     base_events: Sequence[LLMConvertibleEvent] | None = None,
+    total_tokens: int | None = None,
 ) -> int:
     """Find the length of the shortest prefix whose token count exceeds the target.
 
@@ -66,6 +67,8 @@ def get_shortest_prefix_above_token_count(
         events: List of LLM convertible events to search through
         llm: The LLM instance to use for token counting (uses the model's tokenizer)
         token_count: The target token count threshold
+        base_events: Events included as context for every token count
+        total_tokens: Precomputed token count for base_events and events together
 
     Returns:
         The length of the shortest prefix that exceeds the token count.
@@ -93,8 +96,9 @@ def get_shortest_prefix_above_token_count(
     base_tokens = get_total_token_count(base_events, llm) if base_events else 0
 
     # Check if all events combined don't exceed the token count
-    total_tokens = get_total_token_count([*base_events, *events], llm) - base_tokens
-    if total_tokens <= token_count:
+    if total_tokens is None:
+        total_tokens = get_total_token_count([*base_events, *events], llm)
+    if total_tokens - base_tokens <= token_count:
         return len(events)
 
     # Binary search for the shortest prefix
@@ -121,6 +125,7 @@ def get_suffix_length_for_token_reduction(
     llm: LLM,
     token_reduction: int,
     base_events: Sequence[LLMConvertibleEvent] | None = None,
+    total_tokens: int | None = None,
 ) -> int:
     """Find how many suffix events can be kept while reducing tokens by target amount.
 
@@ -133,6 +138,8 @@ def get_suffix_length_for_token_reduction(
         events: List of LLM convertible events
         llm: The LLM instance to use for token counting (uses the model's tokenizer)
         token_reduction: The minimum number of tokens to reduce by
+        base_events: Events included as context for every token count
+        total_tokens: Precomputed token count for base_events and events together
 
     Returns:
         The number of events from the end that can be kept (suffix length).
@@ -165,9 +172,11 @@ def get_suffix_length_for_token_reduction(
         llm,
         token_reduction,
         base_events=base_events,
+        total_tokens=total_tokens,
     )
 
     # The suffix length is what remains after removing the prefix
     suffix_length = len(events) - prefix_length
 
     return suffix_length
+

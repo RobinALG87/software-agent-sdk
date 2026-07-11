@@ -345,6 +345,29 @@ def test_condense_with_token_limit_exceeded(mock_llm: LLM) -> None:
     assert len(result.forgotten_event_ids) > 0
 
 
+def test_token_selection_forwards_precomputed_total(mock_llm: LLM) -> None:
+    """Token selection forwards the exact full-view count to the suffix helper."""
+    condenser = LLMSummarizingCondenser(
+        llm=mock_llm,
+        max_size=1000,
+        max_tokens=100,
+        keep_first=2,
+    )
+    agent_llm = MagicMock(spec=LLM)
+    cast(MagicMock, agent_llm.get_token_count).return_value = 137
+    events: list[Event] = [message_event(f"Event {i}") for i in range(12)]
+    view = View.from_events(events)
+
+    with patch(
+        "openhands.sdk.context.condenser.llm_summarizing_condenser."
+        "get_suffix_length_for_token_reduction",
+        return_value=1,
+    ) as suffix_length_mock:
+        condenser._get_forgotten_events(view, agent_llm=agent_llm)
+
+    assert suffix_length_mock.call_args.kwargs["total_tokens"] == 137
+
+
 def test_condense_with_request_and_events_reasons(mock_llm: LLM) -> None:
     """Test condensation when both REQUEST and EVENTS reasons are true simultaneously.
 
@@ -987,3 +1010,4 @@ def test_summarization_uses_llm_as_is_when_not_streaming(mock_transport) -> None
     assert result.summary == "A summary"
     # The exact same LLM instance is used (no copy when not streaming).
     assert mock_transport.call_args.args[0] is llm
+

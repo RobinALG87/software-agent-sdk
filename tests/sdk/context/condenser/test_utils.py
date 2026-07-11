@@ -184,6 +184,45 @@ class TestGetShortestPrefixAboveTokenCount:
         prefix_length = get_shortest_prefix_above_token_count(events, mock_llm, 10)
         assert prefix_length == 3
 
+    def test_precomputed_total_skips_full_view_count(self, mock_llm: LLM):
+        """A precomputed full-view count avoids recounting all events."""
+        base_events = [message_event("A" * 40), message_event("B" * 40)]
+        events = [
+            message_event("C" * 40),
+            message_event("D" * 40),
+            message_event("E" * 40),
+        ]
+
+        prefix_length = get_shortest_prefix_above_token_count(
+            events,
+            mock_llm,
+            token_count=10,
+            base_events=base_events,
+            total_tokens=50,
+        )
+
+        assert prefix_length == 2
+        assert cast(MagicMock, mock_llm.get_token_count).call_count == 3
+
+    def test_missing_precomputed_total_counts_full_view(self, mock_llm: LLM):
+        """Without a precomputed total, the helper retains its full-count fallback."""
+        base_events = [message_event("A" * 40), message_event("B" * 40)]
+        events = [
+            message_event("C" * 40),
+            message_event("D" * 40),
+            message_event("E" * 40),
+        ]
+
+        prefix_length = get_shortest_prefix_above_token_count(
+            events,
+            mock_llm,
+            token_count=10,
+            base_events=base_events,
+        )
+
+        assert prefix_length == 2
+        assert cast(MagicMock, mock_llm.get_token_count).call_count == 4
+
 
 class TestGetSuffixLengthForTokenReduction:
     """Tests for get_suffix_length_for_token_reduction function."""
@@ -308,3 +347,4 @@ class TestGetSuffixLengthForTokenReduction:
         )
         assert "system-like prefix" in counted_text
         assert "kept user request" in counted_text
+

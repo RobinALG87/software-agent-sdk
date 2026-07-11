@@ -268,6 +268,7 @@ class LLMSummarizingCondenser(RollingCondenser):
                     llm=agent_llm,
                     token_reduction=tokens_to_reduce,
                     base_events=view.events[: self.keep_first],
+                    total_tokens=total_tokens,
                 )
             )
 
@@ -490,3 +491,4 @@ def default_condenser(llm: LLM) -> LLMSummarizingCondenser:
     return LLMSummarizingCondenser(
         llm=llm, max_size=_DEFAULT_MAX_SIZE, keep_first=_DEFAULT_KEEP_FIRST
     )
+
